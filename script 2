@@ -1,0 +1,54 @@
+import socket
+import threading
+import time
+
+# ── Servidor concurrente en hilo de fondo ─────────────────
+def manejar_cliente(conn, addr):
+    print(f"  [Hilo] Atendiendo {addr} — procesando 10s...")
+    time.sleep(10)
+    conn.sendall(b"Listo!\n")
+    conn.close()
+    print(f"  [Hilo] {addr} terminado.")
+
+def servidor_concurrente():
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(('127.0.0.1', 8000))
+    s.listen(5)
+    s.settimeout(30)
+    print("[SERVIDOR] Listo en puerto 8000\n")
+
+    try:
+        for _ in range(2):
+            conn, addr = s.accept()
+            print(f"[SERVIDOR] Cliente {addr} — delegando a hilo...")
+            threading.Thread(target=manejar_cliente, args=(conn, addr), daemon=True).start()
+    except socket.timeout:
+        print("[SERVIDOR] Timeout, cerrando.")
+    finally:
+        s.close()
+
+hilo_servidor = threading.Thread(target=servidor_concurrente, daemon=True)
+hilo_servidor.start()
+time.sleep(0.5)
+
+# ── Clientes simultáneos ───────────────────────────────────
+def cliente(cid):
+    inicio = time.time()
+    print(f"[Cliente {cid}] Conectando...")
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.connect(('127.0.0.1', 8000))
+    print(f"[Cliente {cid}] Esperando respuesta...")
+    s.recv(1024)
+    print(f"[Cliente {cid}] ✓ Respondido en {time.time()-inicio:.1f}s")
+    s.close()
+
+t1 = threading.Thread(target=cliente, args=(1,))
+t2 = threading.Thread(target=cliente, args=(2,))
+t1.start()
+time.sleep(0.1)
+t2.start()
+t1.join()
+t2.join()
+
+print("\n→ Fase 2 completada. Ambos clientes tardaron ~10s en paralelo.")
